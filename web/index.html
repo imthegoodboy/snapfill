@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://sepolia.base.org https://base-sepolia-rpc.publicnode.com https://sepolia.unichain.org https://unichain-sepolia-rpc.publicnode.com https://lasna-rpc.rnk.dev; base-uri 'self'; form-action 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      name="description"
+      content="Swap test stablecoins between Base Sepolia and Unichain Sepolia. A Reactive contract repays the solver within seconds of delivery."
+    />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <title>Snapfill</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>Snapfill needs JavaScript to read the contracts and talk to your wallet.</noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
