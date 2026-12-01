@@ -148,7 +148,7 @@ export function useTracker(active: ActiveSwap | null) {
         lookup("closed", origin, origin.spoke, e.status === Status.Refunded ? REFUNDED : SETTLED, Number(e.closedAt));
       }
       return isClosed;
-    }, 500);
+    }, 400);
 
     // Destination chain: the solver's delivery.
     loop(async () => {
@@ -160,7 +160,7 @@ export function useTracker(active: ActiveSwap | null) {
       setState((s) => ({ ...s, fill, filled: { ...s.filled, done: true, seenAt: seen(s.filled.seenAt), chainTime: Number(fill.filledAt) } }));
       lookup("filled", dest, dest.spoke, FILLED, Number(fill.filledAt));
       return true;
-    }, 500);
+    }, 350);
 
     // Reactive Lasna: the hub's decision.
     let afterClose = 0;
@@ -179,7 +179,7 @@ export function useTracker(active: ActiveSwap | null) {
         lookup("reacted", HUB, HUB.address, refund ? REFUND_REQ : SETTLE_REQ, at);
       }
       return phase === Phase.Settled || phase === Phase.Refunded || (closed && ++afterClose > 10);
-    }, 700);
+    }, 450);
 
     return () => {
       alive = false;

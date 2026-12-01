@@ -35,7 +35,12 @@ export interface SpokeChain {
 function makeClient(chain: Chain, rpcs: string[]): PublicClient {
   return createPublicClient({
     chain,
-    transport: fallback(rpcs.map((url) => http(url, { retryCount: 2, retryDelay: 400, timeout: 12_000 }))),
+    // Rank endpoints by measured latency and stability at runtime, so every viewer reads through whichever public RPC
+    // is fastest for them (on Unichain Sepolia one endpoint answers ~3x faster than the other from our tests).
+    transport: fallback(
+      rpcs.map((url) => http(url, { retryCount: 2, retryDelay: 400, timeout: 12_000 })),
+      { rank: { interval: 30_000, sampleCount: 5, timeout: 2_000, weights: { latency: 0.4, stability: 0.6 } } },
+    ),
     batch: { multicall: { wait: 16 } },
     pollingInterval: 1_000,
   }) as PublicClient;

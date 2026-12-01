@@ -57,7 +57,11 @@ function split(step: Step | undefined, t: TrackerState, seen: Map<Step, number |
   if (!step?.done) return { text: "–", approx: false };
   if (step === t.opened) return { text: "0.00", approx: false };
   const at = seen.get(step);
-  if (at && t.opened.seenAt) return { text: formatSplit(at - t.opened.seenAt), approx: false };
+  if (at && t.opened.seenAt) {
+    // Seen only after a later step (its network's RPC was slower): we know an upper bound, so say so.
+    const capped = step.seenAt !== undefined && step.seenAt - at > 150;
+    return { text: `${capped ? "≤" : ""}${formatSplit(at - t.opened.seenAt)}`, approx: false };
+  }
   if (step.chainTime && t.opened.chainTime) return { text: formatSplit((step.chainTime - t.opened.chainTime) * 1000), approx: true };
   return { text: "", approx: false };
 }
