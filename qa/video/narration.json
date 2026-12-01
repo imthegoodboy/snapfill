@@ -1,0 +1,42 @@
+{
+  "voice": "en-US-AndrewMultilingualNeural",
+  "rate": "+2%",
+  "scenes": [
+    {
+      "id": "intro",
+      "text": "This is Snapfill. Cross-chain swaps between Base and Unichain, where the solver gets paid back in seconds, not hours."
+    },
+    {
+      "id": "landing",
+      "text": "Here's the problem. When you swap across chains, a solver sends you the tokens on the other chain first, and then waits to be repaid from your deposit. That wait is usually minutes, sometimes hours. Snapfill removes it, with a Reactive contract that watches both chains at once."
+    },
+    {
+      "id": "setup",
+      "text": "Let's do a real swap, live on testnet. I connect my wallet, and send twenty test dollars from Base. The ticket shows exactly what arrives on Unichain, after a small solver fee."
+    },
+    {
+      "id": "swap",
+      "text": "I press swap, and watch the route map."
+    },
+    {
+      "id": "walkthrough",
+      "text": "Step one: my deposit is locked on Base. Step two: a solver delivers the tokens to me on Unichain. Step three is the key part. A reactive contract on Reactive Network sees that delivery, and calls back to Base. And step four: the solver is repaid from my deposit. The whole loop took just a few seconds, and every step is timed, and linked to its real transaction."
+    },
+    {
+      "id": "explorer",
+      "text": "Here's that reactive transaction on Reactscan. The hub reacted to the delivery, and its callback to Base Sepolia was relayed, confirmed, and posted."
+    },
+    {
+      "id": "board",
+      "text": "Every swap is read straight from the contracts. There's no backend, and no indexer. Open any order, and you'll see its four transactions, across three networks."
+    },
+    {
+      "id": "safety",
+      "text": "Your deposit only has two ways out: to a solver, after a delivery that matches your order exactly, or back to you, if nobody delivers in time. And if no solver is online, you can deliver the order yourself, or ask the hub for a refund after the deadline."
+    },
+    {
+      "id": "outro",
+      "text": "Snapfill. Built on Reactive Omni, open source, and live on testnet today."
+    }
+  ]
+}

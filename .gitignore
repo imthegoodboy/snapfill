@@ -10,3 +10,13 @@ bot/results/*.log
 
 # web
 web/dist/
+
+# qa
+qa/node_modules/
+qa/**/frames/
+qa/**/*.mp4
+qa/**/*.png
+qa/**/*.jpg
+qa/video/audio/
+qa/video/timeline.json
+qa/video/seg*.txt

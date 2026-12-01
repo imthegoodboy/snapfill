@@ -178,7 +178,8 @@ Per hop (median):
 | Visual and runtime QA | 5 viewports and both colour schemes: console errors, failed requests, CSP violations, horizontal overflow | clean |
 | Continuous integration | GitHub Actions: `forge fmt --check`, build, tests; web tests, build and deploy to GitHub Pages | green |
 
-The end-to-end runs found six real bugs that unit tests could not, all fixed: a double approval caused by a stale balance
+The browser-based checks live in [`qa/`](qa/) (`e2e.mjs`, `shoot.mjs`) together with the pipeline that produced the demo
+video. The end-to-end runs found six real bugs that unit tests could not, all fixed: a double approval caused by a stale balance
 read, an approval invisible to the next simulation, an empty escrow from a lagging node offering an instant refund,
 split times skewed by one slow RPC, steps appearing out of order, and a header covering the route map after scrolling.
 
