@@ -161,8 +161,14 @@ contract SnapfillTest is Test {
         hub.react(rec);
     }
 
-    /// @dev Delivers callback #i like Reactive Network: overwrite arg0 with the hub, call from the chain's proxy.
-    ///      Returns the logs emitted by the destination so they can be fed back to the hub.
+    /// @dev Gas the callback proxy keeps for itself (measured on Base Sepolia with Reactive MCP trace_origin_event:
+    ///      ~130k proxy overhead + ~24.2k intrinsic). Only the rest of the callback gas limit reaches the spoke.
+    uint256 constant PROXY_OVERHEAD = 154_200;
+
+    uint256 lastCallbackGas;
+
+    /// @dev Delivers callback #i like Reactive Network: overwrite arg0 with the hub, call from the chain's proxy with
+    ///      only the gas that really reaches the target. Returns the logs emitted so they can be fed back to the hub.
     function _deliver(uint256 i) internal returns (Vm.Log[] memory logs) {
         ISystemContract.CallbackConfiguration_V_1_0 memory cb = sys.callbackAt(i);
         bytes memory payload = cb.payload;
@@ -174,7 +180,9 @@ contract SnapfillTest is Test {
         address proxy = cb.chainId == BASE ? proxyBase : proxyUni;
         vm.recordLogs();
         vm.prank(proxy);
-        (bool ok, bytes memory ret) = cb.recipient.call{gas: cb.gasLimit}(payload);
+        uint256 g = gasleft();
+        (bool ok, bytes memory ret) = cb.recipient.call{gas: cb.gasLimit - PROXY_OVERHEAD}(payload);
+        lastCallbackGas = g - gasleft();
         assertTrue(ok, string(ret));
         logs = vm.getRecordedLogs();
     }
@@ -183,8 +191,8 @@ contract SnapfillTest is Test {
         (phase,,,,,) = hub.orders(id);
     }
 
-    function _status(SnapfillSpoke s, bytes32 id) internal view returns (SnapfillSpoke.Status status) {
-        (status,,,,) = s.escrows(id);
+    function _status(SnapfillSpoke s, bytes32 id) internal view returns (SnapfillSpoke.Status) {
+        return s.escrowOf(id).status;
     }
 
     // ================================================================== wiring
@@ -514,6 +522,114 @@ contract SnapfillTest is Test {
         assertLt(filledGas, 300_000);
         emit log_named_uint("react(Opened) gas", openedGas);
         emit log_named_uint("react(Filled) gas", filledGas);
+    }
+
+    function test_settleCallback_fitsTheGasThatReachesTheSpoke() public {
+        (, Order memory order, IReactive.LogRecord memory opened) = _openBaseToUni();
+        _react(opened);
+        _react(_fill(uniSpoke, UNI, order));
+        _deliver(0); // reverts if the settle needs more than callbackGasLimit - proxy overhead
+        emit log_named_uint("settle() gas", lastCallbackGas);
+        assertLt(lastCallbackGas, (CB_GAS - PROXY_OVERHEAD) * 3 / 4, "keep a 25% margin");
+    }
+
+    // ================================================================== on-chain index
+
+    function test_index_recordsOrderLifecycle() public {
+        (bytes32 id, Order memory order, IReactive.LogRecord memory opened) = _openBaseToUni();
+        SnapfillSpoke.Escrow memory e = baseSpoke.escrowOf(id);
+        assertEq(uint8(e.status), uint8(SnapfillSpoke.Status.Open));
+        assertEq(e.openedAt, block.timestamp);
+        assertEq(e.closedAt, 0);
+        assertEq(OrderLib.id(e.order), id, "stored order hashes to its id");
+
+        vm.warp(block.timestamp + 2);
+        _react(opened);
+        _react(_fill(uniSpoke, UNI, order));
+        (address fSolver, uint64 filledAt, address fRepay) = uniSpoke.fills(id);
+        assertEq(fSolver, solver);
+        assertEq(filledAt, block.timestamp);
+        assertEq(fRepay, solverRepay);
+
+        vm.warp(block.timestamp + 1);
+        _deliver(0);
+        e = baseSpoke.escrowOf(id);
+        assertEq(uint8(e.status), uint8(SnapfillSpoke.Status.Settled));
+        assertEq(e.closedAt, block.timestamp);
+        assertEq(e.paidTo, solverRepay);
+    }
+
+    function test_index_refundRecordsUserAsPaidTo() public {
+        (bytes32 id, Order memory order, IReactive.LogRecord memory opened) = _openBaseToUni();
+        _react(opened);
+        vm.warp(order.fillDeadline + GRACE + 1);
+        vm.chainId(BASE);
+        vm.recordLogs();
+        baseSpoke.requestResolution(id);
+        _react(
+            _find(vm.getRecordedLogs(), address(baseSpoke), ISnapfillSpoke.ResolutionRequested.selector, BASE)
+        );
+        _deliver(0);
+        SnapfillSpoke.Escrow memory e = baseSpoke.escrowOf(id);
+        assertEq(uint8(e.status), uint8(SnapfillSpoke.Status.Refunded));
+        assertEq(e.paidTo, user);
+    }
+
+    function test_index_pagesNewestFirst() public {
+        bytes32[] memory ids = new bytes32[](3);
+        for (uint256 i; i < 3; ++i) {
+            (ids[i],,) = _openBaseToUni();
+        }
+        assertEq(baseSpoke.openedCount(), 3);
+        assertEq(baseSpoke.userOrderCount(user), 3);
+
+        (bytes32[] memory page, SnapfillSpoke.Escrow[] memory es) = baseSpoke.recentOrders(0, 2);
+        assertEq(page.length, 2);
+        assertEq(page[0], ids[2]);
+        assertEq(page[1], ids[1]);
+        assertEq(es[0].order.nonce, 2);
+
+        (page,) = baseSpoke.recentOrders(2, 10);
+        assertEq(page.length, 1);
+        assertEq(page[0], ids[0]);
+
+        (page,) = baseSpoke.recentOrders(3, 10);
+        assertEq(page.length, 0, "skip past the end");
+
+        (page,) = baseSpoke.userOrders(user, 0, 10);
+        assertEq(page.length, 3);
+        assertEq(page[0], ids[2]);
+
+        (page,) = baseSpoke.userOrders(makeAddr("nobody"), 0, 10);
+        assertEq(page.length, 0);
+    }
+
+    function test_index_fillsOfAndRecentFills() public {
+        (bytes32 a, Order memory oa,) = _openBaseToUni();
+        (bytes32 b,,) = _openBaseToUni();
+        _fill(uniSpoke, UNI, oa);
+
+        bytes32[] memory q = new bytes32[](2);
+        q[0] = a;
+        q[1] = b;
+        SnapfillSpoke.Fill[] memory f = uniSpoke.fillsOf(q);
+        assertEq(f[0].solver, solver);
+        assertEq(f[1].solver, address(0), "not filled");
+
+        (bytes32[] memory ids, SnapfillSpoke.Fill[] memory rf) = uniSpoke.recentFills(0, 10);
+        assertEq(ids.length, 1);
+        assertEq(ids[0], a);
+        assertEq(rf[0].repayTo, solverRepay);
+        assertEq(uniSpoke.filledCount(), 1);
+    }
+
+    function test_index_pageSizeIsCapped() public {
+        for (uint256 i; i < 3; ++i) {
+            _openBaseToUni();
+        }
+        (bytes32[] memory page,) = baseSpoke.recentOrders(0, type(uint256).max);
+        assertEq(page.length, 3);
+        assertEq(baseSpoke.MAX_PAGE(), 100);
     }
 
     // ================================================================== fuzz

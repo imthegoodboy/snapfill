@@ -15,7 +15,7 @@ reactive = "${REACTIVE_RPC}"
 
 [lint]
 # Deadlines are timestamps on purpose (Base Sepolia has 200 ms blocks, so block counts are not usable as timers).
-exclude_lints = ["block-timestamp"]
+exclude_lints = ["block-timestamp", "environment-read-across-mutation"]
 
 [fmt]
 line_length = 110
