@@ -17,8 +17,15 @@ export const spokeAbi = parseAbi([
   "function open(OrderRequest req) returns (bytes32 orderId, Order order)",
   "function fill(Order order, address repayTo)",
   "function requestResolution(bytes32 orderId)",
-  "function escrows(bytes32 orderId) view returns (uint8 status, address user, address inputToken, uint64 fillDeadline, uint256 inputAmount)",
-  "function filledBy(bytes32 orderId) view returns (address)",
+  "struct Escrow { uint8 status; uint64 closedAt; address paidTo; uint64 openedAt; Order order; }",
+  "struct Fill { address solver; uint64 filledAt; address repayTo; }",
+  "function escrowOf(bytes32 orderId) view returns (Escrow)",
+  "function fills(bytes32 orderId) view returns (address solver, uint64 filledAt, address repayTo)",
+  "function openedCount() view returns (uint256)",
+  "function filledCount() view returns (uint256)",
+  "function recentOrders(uint256 skip, uint256 limit) view returns (bytes32[] ids, Escrow[] escrows)",
+  "function userOrders(address user, uint256 skip, uint256 limit) view returns (bytes32[] ids, Escrow[] escrows)",
+  "function fillsOf(bytes32[] orderIds) view returns (Fill[])",
 ]);
 
 export const hubAbi = parseAbi([
