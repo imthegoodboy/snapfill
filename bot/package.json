@@ -1,0 +1,15 @@
+{
+  "name": "snapfill-bot",
+  "private": true,
+  "type": "module",
+  "description": "Snapfill solver bot, order CLI and latency report",
+  "scripts": {
+    "solver": "node src/solver.ts",
+    "order": "node src/order.ts",
+    "report": "node src/report.ts",
+    "status": "node src/status.ts"
+  },
+  "dependencies": {
+    "viem": "^2.58.8"
+  }
+}
