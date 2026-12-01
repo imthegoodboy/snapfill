@@ -1129,3 +1129,11 @@ select {
 .amount output {
   width: auto;
 }
+
+/* keep scroll targets clear of the sticky header */
+#swap,
+#orders,
+#how,
+#top {
+  scroll-margin-top: 80px;
+}

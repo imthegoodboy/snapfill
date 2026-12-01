@@ -22,7 +22,9 @@ export function App() {
     saveActive(a);
     setActive(a);
     setBoardKey((k) => k + 1);
-    document.getElementById("swap")?.scrollIntoView({ block: "start" });
+    // Bring the ticket and route map into view (scroll-margin keeps them clear of the sticky header).
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.getElementById("swap")?.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
   }, []);
 
   const clear = useCallback(() => {

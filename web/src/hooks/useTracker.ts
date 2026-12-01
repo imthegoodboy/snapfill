@@ -127,6 +127,9 @@ export function useTracker(active: ActiveSwap | null) {
     // Origin chain: deposit opened, then settled or refunded.
     loop(async () => {
       const e = (await origin.client.readContract({ address: origin.spoke, abi: spokeAbi, functionName: "escrowOf", args: [id] })) as EscrowData;
+      // Right after the deposit confirms, a load-balanced RPC node may not have the order yet and returns an empty
+      // record (deadline 0, amounts 0). Treat that as "not visible yet", never as data.
+      if (e.status === Status.None) return false;
       const isClosed = e.status === Status.Settled || e.status === Status.Refunded;
       setState((s) => ({
         ...s,

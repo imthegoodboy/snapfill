@@ -70,7 +70,8 @@ export function RouteMap({ active, t, refundGrace, onClear, onChanged }: Props) 
 
   const origin = active ? CHAINS[active.origin] : CHAINS.base;
   const dest = other(origin);
-  const order = t.escrow?.order;
+  // Only trust order details once the deposit is visible on-chain (see useTracker: stale nodes return empty records).
+  const order = t.opened.done ? t.escrow?.order : undefined;
   const refunding = t.closed.refunded || t.hubPhase === 4 || t.hubPhase === 6;
   const toYou = !!order && !!account && order.recipient.toLowerCase() === account.toLowerCase();
 
@@ -79,7 +80,12 @@ export function RouteMap({ active, t, refundGrace, onClear, onChanged }: Props) 
     {
       key: "filled",
       chain: dest.key,
-      title: order ? `Solver delivered ${formatAmount(order.outputAmount)} tUSD${toYou ? " to you" : ""}` : "Solver delivers on the other chain",
+      title:
+        refunding && !t.filled.done
+          ? "No solver delivered before the deadline"
+          : order
+            ? `${t.filled.done ? "Solver delivered" : "A solver delivers"} ${formatAmount(order.outputAmount)} tUSD${toYou ? " to you" : ""}`
+            : "Solver delivers on the other chain",
       where: dest.name,
       step: t.filled,
       explorer: dest.explorer,

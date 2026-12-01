@@ -5,7 +5,7 @@ import { useBoard, useNetworkStats, type OrderRow } from "../hooks/useBoard";
 import { useWallet } from "../hooks/useWallet";
 import { hubAbi, spokeAbi } from "../lib/abi";
 import { HUB } from "../lib/chains";
-import { formatAmount, shortAddr, timeAgo } from "../lib/format";
+import { countdown, formatAmount, shortAddr, timeAgo } from "../lib/format";
 import { findTx } from "../lib/txlookup";
 import type { ActiveSwap } from "../hooks/useTracker";
 import { TxLink } from "./TxLink";
@@ -92,6 +92,15 @@ function Detail({ row, refundGrace, onFollow, onChanged }: { row: OrderRow; refu
         />
         <TrailCell label={closedLabel} explorer={row.origin.explorer} hash={trail.close} done={row.status === "settled" || row.status === "refunded"} />
       </div>
+      {row.status === "expired" && !refundable && (
+        <p className="hint warn">
+          No solver delivered before the deadline. Refunds open in {countdown(Number(o.fillDeadline) + refundGrace)}, once a
+          last-second delivery would have reached the hub.
+        </p>
+      )}
+      {row.status === "waiting" && (
+        <p className="hint">Waiting for a solver. Deadline in {countdown(Number(o.fillDeadline))}.</p>
+      )}
       <p className="hint">
         Sender {shortAddr(o.user)}, recipient {shortAddr(o.recipient)}
         {row.fill ? `, solver ${shortAddr(row.fill.solver)}` : ""}. Order {row.id.slice(0, 10)}…
