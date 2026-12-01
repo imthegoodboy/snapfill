@@ -39,7 +39,16 @@ function makeClient(chain: Chain, rpcs: string[]): PublicClient {
     // is fastest for them (on Unichain Sepolia one endpoint answers ~3x faster than the other from our tests).
     transport: fallback(
       rpcs.map((url) => http(url, { retryCount: 2, retryDelay: 400, timeout: 12_000 })),
-      { rank: { interval: 30_000, sampleCount: 5, timeout: 2_000, weights: { latency: 0.4, stability: 0.6 } } },
+      {
+        rank: {
+          interval: 30_000,
+          sampleCount: 5,
+          timeout: 2_000,
+          weights: { latency: 0.4, stability: 0.6 },
+          // viem's default probe (net_listening) is refused by the official Base and Unichain RPCs (401/403).
+          ping: ({ transport }) => transport.request({ method: "eth_blockNumber" }),
+        },
+      },
     ),
     batch: { multicall: { wait: 16 } },
     pollingInterval: 1_000,
