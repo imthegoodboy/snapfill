@@ -45,6 +45,12 @@ const allowance = await from.client.readContract({
 if (allowance < amount * BigInt(count)) {
   const hash = await wallet.writeContract({ address: from.token, abi: erc20Abi, functionName: "approve", args: [from.spoke, maxUint256] });
   await from.client.waitForTransactionReceipt({ hash });
+  // Public RPCs are load-balanced: wait until the node we read from sees the approval before opening orders.
+  for (let i = 0; i < 20; i++) {
+    const seen = await from.client.readContract({ address: from.token, abi: erc20Abi, functionName: "allowance", args: [user.address, from.spoke] });
+    if (seen >= amount * BigInt(count)) break;
+    await sleep(1000);
+  }
   log("🔓", `approved the ${from.short} spoke`);
 }
 

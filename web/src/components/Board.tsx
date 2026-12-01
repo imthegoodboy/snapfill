@@ -25,6 +25,12 @@ const REFUNDED = getAbiItem({ abi: spokeAbi, name: "Refunded" });
 const SETTLE_REQ = getAbiItem({ abi: hubAbi, name: "SettlementRequested" });
 const REFUND_REQ = getAbiItem({ abi: hubAbi, name: "RefundRequested" });
 
+/** Block timestamps are whole seconds on chains whose clocks differ slightly, so sub-second gaps can read 0 or less. */
+function repaidText(seconds?: number): string {
+  if (seconds === undefined) return "–";
+  return seconds <= 0 ? "< 1 s" : `≈ ${seconds} s`;
+}
+
 function median(xs: number[]): number | undefined {
   if (!xs.length) return undefined;
   const s = [...xs].sort((a, b) => a - b);
@@ -161,7 +167,9 @@ export function Board({ onFollow, stats, refreshKey }: { onFollow: (a: ActiveSwa
               {stats
                 ? `The Reactive hub has settled ${stats.settled} swaps and refunded ${stats.refunded} since it went live.`
                 : "Reading the hub on Reactive Lasna…"}
-              {med !== undefined ? ` Among the swaps below, the solver was repaid a median of about ${med} s after delivering (block clocks).` : ""}
+              {med !== undefined
+                ? ` Among the swaps below, the solver was repaid a median of ${med <= 0 ? "under a second" : `about ${med} s`} after delivering (block clocks).`
+                : ""}
             </p>
           </div>
           <div className="segmented" role="group" aria-label="Which swaps">
@@ -219,10 +227,10 @@ export function Board({ onFollow, stats, refreshKey }: { onFollow: (a: ActiveSwa
                       <td className="num hide-sm">{formatAmount(r.escrow.order.inputAmount)} tUSD</td>
                       <td>
                         <span className={`status ${r.status}`}>{STATUS_TEXT[r.status]}</span>
-                        {r.repaidAfter !== undefined && <span className="status-sub show-sm">repaid ≈ {r.repaidAfter} s after delivery</span>}
+                        {r.repaidAfter !== undefined && <span className="status-sub show-sm">repaid {repaidText(r.repaidAfter)} after delivery</span>}
                       </td>
                       <td className="hide-sm">{timeAgo(Number(r.escrow.openedAt))}</td>
-                      <td className="num hide-sm">{r.repaidAfter !== undefined ? `≈ ${r.repaidAfter} s` : "–"}</td>
+                      <td className="num hide-sm">{repaidText(r.repaidAfter)}</td>
                       <td className="num">
                         <button
                           className="btn small quiet"
