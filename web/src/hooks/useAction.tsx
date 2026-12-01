@@ -8,6 +8,14 @@ import type { OrderData } from "./useBoard";
 import { useToasts } from "./useToasts";
 import { useWallet } from "./useWallet";
 
+/** Waits (up to ~15 s) until a read reflects a transaction that just confirmed; load-balanced RPCs can lag. */
+async function settled(read: () => Promise<bigint>, atLeast: bigint) {
+  for (let i = 0; i < 15; i++) {
+    if ((await read().catch(() => 0n)) >= atLeast) return;
+    await new Promise((r) => setTimeout(r, 1_000));
+  }
+}
+
 /**
  * Order-level actions anyone can take: deliver an order as a solver, ask the hub to refund an expired order, or ask
  * it to resend a settlement. Each shows progress and explains failures in plain words.
@@ -46,13 +54,19 @@ export function useOrderActions(onDone?: () => void) {
           dest.client.readContract({ address: dest.token, abi: tokenAbi, functionName: "balanceOf", args: [account] }),
           dest.client.readContract({ address: dest.token, abi: tokenAbi, functionName: "allowance", args: [account, dest.spoke] }),
         ]);
+        const read = (fn: "balanceOf" | "allowance") =>
+          fn === "balanceOf"
+            ? dest.client.readContract({ address: dest.token, abi: tokenAbi, functionName: "balanceOf", args: [account] })
+            : dest.client.readContract({ address: dest.token, abi: tokenAbi, functionName: "allowance", args: [account, dest.spoke] });
         if (balance < order.outputAmount) {
           progress(`Getting test tUSD on ${dest.short}…`);
           await send(dest, { address: dest.token, abi: tokenAbi, functionName: "faucet", args: [] }, (h) => submitted(dest, h));
+          await settled(() => read("balanceOf"), order.outputAmount);
         }
         if (allowance < order.outputAmount) {
           progress("Approve the delivery amount…");
           await send(dest, { address: dest.token, abi: tokenAbi, functionName: "approve", args: [dest.spoke, order.outputAmount] }, (h) => submitted(dest, h));
+          await settled(() => read("allowance"), order.outputAmount);
         }
         progress("Confirm the delivery…");
         await send(dest, { address: dest.spoke, abi: spokeAbi, functionName: "fill", args: [order, account] }, (h) => submitted(dest, h));

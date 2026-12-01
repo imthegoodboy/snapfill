@@ -10,6 +10,8 @@ import {
   type ReactNode,
 } from "react";
 import {
+  BaseError,
+  ContractFunctionRevertedError,
   createWalletClient,
   custom,
   getAddress,
@@ -171,7 +173,19 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     async (c, req, onSubmitted) => {
       if (!wallet || !account) throw new Error("Connect a wallet first.");
       await ensureChain(c);
-      const { request } = await c.client.simulateContract({ ...(req as object), account } as never);
+      // Public RPCs are load-balanced: right after an approval confirms, the node answering the simulation may not
+      // have seen it yet and report a failed token transfer. Retry that case briefly before treating it as real.
+      let request: unknown;
+      for (let attempt = 0; ; attempt++) {
+        try {
+          ({ request } = await c.client.simulateContract({ ...(req as object), account } as never));
+          break;
+        } catch (e) {
+          const revert = e instanceof BaseError ? (e.walk((x) => x instanceof ContractFunctionRevertedError) as ContractFunctionRevertedError | null) : null;
+          if (attempt >= 4 || revert?.data?.errorName !== "TransferFailed") throw e;
+          await new Promise((r) => setTimeout(r, 1_500));
+        }
+      }
       const client = createWalletClient({ account, chain: c.chain, transport: custom(wallet.provider) });
       const hash = await client.writeContract(request as never);
       onSubmitted?.(hash);

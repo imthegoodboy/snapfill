@@ -35,11 +35,29 @@ function useNow(ms: number, on: boolean) {
   return now;
 }
 
+/**
+ * When this page saw each step. A later step proves the earlier ones already happened (the hub only reacts to a
+ * delivery, and only the hub can close an escrow), so if a slower RPC reported an earlier step late, its time is
+ * capped at the later step's: "no later than".
+ */
+function seenTimes(t: TrackerState): Map<Step, number | undefined> {
+  const order = [t.opened, t.filled, t.reacted, t.closed];
+  const out = new Map<Step, number | undefined>();
+  let cap = Infinity;
+  for (let i = order.length - 1; i >= 0; i--) {
+    const s = order[i].seenAt;
+    if (s !== undefined) cap = Math.min(cap, s);
+    out.set(order[i], s === undefined ? undefined : Math.min(s, cap));
+  }
+  return out;
+}
+
 /** Split for a station: browser-clock time when this page watched it happen, else the chains' block times (≈). */
-function split(step: Step | undefined, t: TrackerState) {
+function split(step: Step | undefined, t: TrackerState, seen: Map<Step, number | undefined>) {
   if (!step?.done) return { text: "–", approx: false };
   if (step === t.opened) return { text: "0.00", approx: false };
-  if (step.seenAt && t.opened.seenAt) return { text: formatSplit(step.seenAt - t.opened.seenAt), approx: false };
+  const at = seen.get(step);
+  if (at && t.opened.seenAt) return { text: formatSplit(at - t.opened.seenAt), approx: false };
   if (step.chainTime && t.opened.chainTime) return { text: formatSplit((step.chainTime - t.opened.chainTime) * 1000), approx: true };
   return { text: "", approx: false };
 }
@@ -86,6 +104,7 @@ export function RouteMap({ active, t, refundGrace, onClear, onChanged }: Props) 
     },
   ];
   const current = active ? stations.findIndex((s) => !s.step?.done) : -1;
+  const seen = seenTimes(t);
 
   const elapsed =
     t.opened.seenAt && (closed ? t.closed.seenAt : now) ? (closed ? t.closed.seenAt! : now) - t.opened.seenAt : undefined;
@@ -100,9 +119,13 @@ export function RouteMap({ active, t, refundGrace, onClear, onChanged }: Props) 
   let notice: ReactNode = null;
   if (active && order && t.escrow) {
     if (closed && !t.closed.refunded) {
+      // Use the browser clock only if the delivery was seen on its own; a capped ("no later than") time would
+      // understate the gap, so fall back to block times then.
+      const fSeen = t.filled.seenAt;
+      const capped = fSeen !== undefined && seen.get(t.filled) !== fSeen;
       const loop =
-        t.closed.seenAt && t.filled.seenAt && t.closed.seenAt - t.filled.seenAt >= 50
-          ? formatDuration(t.closed.seenAt - t.filled.seenAt)
+        t.closed.seenAt && fSeen && !capped && t.closed.seenAt - fSeen >= 50
+          ? formatDuration(t.closed.seenAt - fSeen)
           : t.closed.chainTime && t.filled.chainTime
             ? `about ${t.closed.chainTime - t.filled.chainTime} s`
             : undefined;
@@ -198,7 +221,7 @@ export function RouteMap({ active, t, refundGrace, onClear, onChanged }: Props) 
 
       <ol className="stations">
         {stations.map((s, i) => {
-          const sp = split(s.step, t);
+          const sp = split(s.step, t, seen);
           const cls = ["station", s.chain, s.step?.done ? "done" : "", i === current ? "current" : ""].join(" ");
           return (
             <li key={s.key} className={cls} style={{ "--next": colorVar(s.next) } as CSSProperties}>
